@@ -1,0 +1,211 @@
+--Dropping the pre-existing table and creating new one
+
+DROP TABLE IF EXISTS bank_churn ;
+
+CREATE TABLE bank_churn(
+CustomerID INT PRIMARY KEY,
+Surname VARCHAR(50),
+CreditScore INT,
+Geography VARCHAR(50),
+Gender VARCHAR(10),
+Age INT,
+Tenure INT,
+Balance DECIMAL(10,2),
+NumOfProducts INT,
+HasCrCard INT,
+IsActiveMember INT,
+EstimatedSalary DECIMAL(10,2),
+Exited INT
+);
+
+--How many total customers are in the dataset, and what percentage have churned (Exited = 1)?
+
+SELECT 
+COUNT(customerid) AS total_customers,
+SUM(exited)*100/COUNT(customerid) AS Percentage_of_customers_churned
+FROM bank_churn;
+
+
+--What is the distribution of customers by Geography and Gender?
+
+SELECT geography, gender, COUNT(customerid)
+FROM bank_churn;
+
+
+--What is the average, minimum, and maximum Credit Score of customers?
+
+SELECT 
+ROUND(AVG(creditscore),2) AS avg_creditscore,
+MIN(creditscore) AS minimum_creditscore,
+MAX(creditscore) AS maximum_creditscore
+FROM bank_churn;
+
+
+--How does customer Tenure vary across the dataset?
+
+SELECT COUNT(customerid),
+tenure
+FROM bank_churn
+GROUP BY tenure
+ORDER BY tenure;
+
+
+--What is the churn rate by Geography (France, Germany, Spain)
+
+SELECT geography, SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+WHERE geography IN('France', 'Germany', 'Spain')
+GROUP BY geography;
+
+
+--How does churn differ between male and female customers?
+
+SELECT 
+gender,
+SUM(exited) AS number_of_customers,
+SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+GROUP BY gender;
+
+
+--How does churn vary by number of products owned?
+
+SELECT numofproducts, 
+SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+GROUP BY numofproducts;
+
+
+--What is the churn rate across different age groups (<30, 30–40, 40–50, 50+)?
+
+SELECT
+CASE
+  WHEN Age <30 THEN '<30'
+  WHEN Age BETWEEN 30 AND 40 THEN '30-40'
+  WHEN Age BETWEEN 40 AND 50 THEN '40-50'
+  WHEN Age>50 THEN '50+'
+  END AS age_group,
+ COUNT(customerid) AS total_customers,
+ SUM(exited) AS churned_customers,
+ SUM(exited)*100/COUNT(customerid) AS churn_rate
+ FROM bank_churn
+ GROUP BY age_group
+ ORDER BY churn_rate;
+
+
+--Do customers with zero balance churn more or less than customers with positive balances?
+
+SELECT
+CASE
+   WHEN balance=0 THEN 'Zero Balance'
+   WHEN balance>1 THEN 'Positive Balance'
+ END AS customer_balance,
+COUNT(customerid) AS total_customers,
+SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+GROUP BY customer_balance;
+
+
+--Is there a relationship between customer activity status (IsActiveMember) and churn?
+
+SELECT 
+CASE
+  WHEN IsActiveMember=0 THEN 'NOT ACTIVE MEMBER'
+  WHEN IsActiveMember=1 THEN 'ACTIVE MEMBER'
+ END AS membership,
+ SUM(exited)*100/COUNT(customerid) AS churn_rate
+ FROM bank_churn
+ GROUP BY  membership;
+
+
+ --Do customers with a credit card churn less compared to those without?
+
+ SELECT
+ CASE
+   WHEN hascrcard=0 THEN 'Has Credit Card'
+   WHEN hascrcard=1 THEN'Does not have Credit Card'
+ END AS creditcard_possession,
+ SUM(exited)*100/COUNT(customerid) AS churn_rate 
+ FROM bank_churn
+ GROUP BY creditcard_possession;
+
+
+ --Which customer segments should be flagged as high risk?
+
+ SELECT *,
+ CASE
+   WHEN age>=50
+   AND gender='Female'
+   AND geography='Germany'
+   AND numofproducts=1
+   AND isactivemember=0
+   THEN 'Very High Risk'
+   WHEN age>=50
+   OR gender='Female'
+   OR geography='Germany'
+   OR numofproducts=1
+   AND isactivemember=0
+   THEN 'High Risk'
+   ELSE 'Low Risk'
+ END AS risk_profile
+ FROM bank_churn;
+   
+
+
+--How does average balance differ between churned and retained customers?
+
+SELECT
+CASE
+  WHEN exited=1 THEN 'churned'
+  WHEN exited=0 THEN 'retained'
+ END AS retention_status,
+ ROUND(AVG(balance))
+ FROM bank_churn
+ GROUP BY retention_status;
+
+
+ --Are customers with higher estimated salaries more or less likely to churn?
+
+ SELECT salary_quartile,
+ COUNT(*),
+ SUM(exited)*100/COUNT(*) AS churn_rate
+ FROM(SELECT *,
+ NTILE(4) OVER (ORDER BY estimatedsalary) AS salary_quartile
+ FROM bank_churn)
+ GROUP BY salary_quartile
+ ORDER BY salary_quartile;
+
+
+ --Which combination of factors (Age + Geography + Products) shows the highest churn risk?
+
+ SELECT 
+ CASE
+   WHEN age<30 THEN 'Below 30'
+   WHEN age BETWEEN 30 AND 40 THEN '30-40'
+   WHEN age BETWEEN 40 AND 50 THEN '40-50'
+   ELSE 'Over 50'
+ END AS age_group,
+ geography,
+ numofproducts,
+ ROUND(SUM(exited)*100/COUNT(customerid),2) AS churn_rate
+ FROM bank_churn
+ GROUP BY age_group,geography,numofproducts
+ ORDER BY churn_rate DESC;
+
+
+ --Calculate overall customer churn rate, early tenure churn rate,active customer retention rate,multiproduct customer retention rate?
+
+SELECT SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn;
+
+SELECT SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+WHERE tenure<2;
+
+SELECT SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+WHERE isactivemember=1;
+
+SELECT SUM(exited)*100/COUNT(customerid) AS churn_rate
+FROM bank_churn
+WHERE numofproducts>1;
